@@ -18,15 +18,18 @@ export const tools = [
   {
     type: 'function',
     function: {
-      name: 'add_numbers',
+      name: 'math',
       description:
-        'Add two numbers and return the sum. Use for any addition, sum, plus, total, or "what is X plus Y" question involving two numeric values.',
+        'Evaluate an arithmetic expression and return the numeric result. Use for any addition, subtraction, multiplication, or division question, including phrasings like "what is X plus Y", "X times Y", or expressions written with the + - * / operator symbols. Pass exactly the operation the user asked for — do not add, drop, or modify operators or numbers.',
       parameters: {
         type: 'object',
-        required: ['a', 'b'],
+        required: ['expression'],
         properties: {
-          a: { type: 'number', description: 'The first number to add.' },
-          b: { type: 'number', description: 'The second number to add.' },
+          expression: {
+            type: 'string',
+            description:
+              'The exact arithmetic expression the user asked about, in standard infix form (e.g. "43 + 5", "17 + 25", "(2+3)*4"). Translate "plus" to +, "minus" to -, "times" to *, "divided by" to /. Do not invent additional operators or operands.',
+          },
         },
       },
     },
@@ -74,7 +77,27 @@ export const tools = [
 export const handlers = {
   get_time: () => new Date().toISOString(),
 
-  add_numbers: ({ a, b }) => String(Number(a) + Number(b)),
+  math: ({ expression }) => {
+    if (typeof expression !== 'string') {
+      throw new Error('expression must be a string');
+    }
+    const expr = expression.trim();
+    if (!/^[\d+\-*/%().\s]+$/.test(expr)) {
+      throw new Error(
+        'expression contains disallowed characters; only digits, + - * / % ( ) . and whitespace are allowed',
+      );
+    }
+    let value;
+    try {
+      value = Function(`'use strict'; return (${expr});`)();
+    } catch (err) {
+      throw new Error(`could not evaluate "${expr}": ${err.message}`);
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new Error(`"${expr}" did not evaluate to a finite number`);
+    }
+    return String(value);
+  },
 
   list_files: async ({ path: rel }) => {
     const cwd = process.cwd();

@@ -107,7 +107,7 @@ npm test
 | Tool | When it fires |
 | --- | --- |
 | `get_time` | "what time is it?", "today's date" |
-| `add_numbers(a, b)` | "add 17 and 25", "what is 3 plus 4" |
+| `math(expression)` | "what is 17 plus 25?", "43 + 5", "(2+3)*4" |
 | `list_files(path)` | "show files in current dir", "list the src folder" |
 | `ask_big_model(question)` | Anything else — reached either by FunctionGemma routing here directly, or via the implicit fallback |
 

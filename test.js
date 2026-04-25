@@ -7,9 +7,14 @@ const cases = [
     expect: ['[tool] get_time'],
   },
   {
-    name: 'add_numbers produces 42',
+    name: 'math handles a "plus" phrase',
     prompt: 'what is 17 plus 25?',
-    expect: ['[tool] add_numbers', '42'],
+    expect: ['[tool] math', '42'],
+  },
+  {
+    name: 'math handles the + operator',
+    prompt: 'what is 43 + 5?',
+    expect: ['[tool] math', '48'],
   },
   {
     name: 'list_files shows the current directory',
