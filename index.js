@@ -42,7 +42,14 @@ async function turn(userInput) {
     }
 
     for (const call of calls) {
-      const { name, arguments: args } = call.function;
+      const { name } = call.function;
+      let args = call.function.arguments ?? {};
+      // FunctionGemma sometimes routes to ask_big_model without filling
+      // in the question — backfill from the user's original input so the
+      // big model isn't asked nothing.
+      if (name === 'ask_big_model' && !args.question) {
+        args = { ...args, question: userInput };
+      }
       stdout.write(`[tool] ${name}(${JSON.stringify(args)})\n`);
       const handler = handlers[name];
       let result;
@@ -50,7 +57,7 @@ async function turn(userInput) {
         result = `error: no handler for ${name}`;
       } else {
         try {
-          result = await handler(args ?? {});
+          result = await handler(args);
           toolSucceeded = true;
         } catch (err) {
           result = `error: ${err.message}`;
