@@ -1,8 +1,10 @@
-# node-ml-fgemma
+# functiongemma-node
 
 A barebones Node.js sketch that uses [FunctionGemma](https://ai.google.dev/gemma/docs/functiongemma) (Google's Gemma 3 270M variant fine-tuned for function calling) as a fast local router. Each user prompt either fires a local function or escalates to a larger local model.
 
 Everything runs on your machine via [Ollama](https://ollama.com). No network calls.
+
+**Goal.** A starting point for adding local-first ML and a natural-language interface to current or future projects. The router, escalation fallback, memory, and tool registry are intentionally small enough to lift out and rewire into something else — a CLI that wraps your existing scripts, an editor command palette, a desktop sidecar — without dragging a framework along with them.
 
 ## How routing works
 
@@ -71,6 +73,19 @@ Override the big model:
 BIG_MODEL=llama3.1:8b npm start
 ```
 
+## Performance
+
+Rough timings observed on an M-series Mac with both models warm in Ollama:
+
+| Path | Latency |
+| --- | --- |
+| Local tool (`get_time`, `add_numbers`, `list_files`) | ~0.5s |
+| Big-model fact lookup (`gemma4:e2b`) | ~2–3s |
+| Big-model creative generation | ~5–6s |
+| Cold start (first call after model unload) | +5–10s for the load |
+
+Ollama keeps each model resident for ~5 minutes after last use (by default), so a session of mixed prompts feels close to the warm numbers above. The router/big-model split is the whole point: trivia and tool calls return in the warm-tool tier, only the genuinely-hard prompts pay the big-model tier.
+
 ## Tests
 
 ```bash
@@ -132,9 +147,32 @@ The [FunctionGemma docs](https://ai.google.dev/gemma/docs/functiongemma/formatti
 - **Argument hallucination.** The router occasionally invents path or argument values (e.g. `path: "Mongolia"` for "what is the capital of Mongolia"). The fallback catches this when the handler then errors.
 - **Multi-turn memory is intentionally not preserved.** Each prompt is independent. If you want chat-style continuity, you'd be working against FunctionGemma's training distribution; the docs recommend fine-tuning for that.
 
+## Swapping out Ollama
+
+Ollama is the simplest path because it ships the FunctionGemma chat template (the `<start_function_declaration>`, `<escape>` tokens documented in the [formatting guide](https://ai.google.dev/gemma/docs/functiongemma/formatting-and-best-practices)) and converts standard OpenAI-shape `tools` into it for you. Nothing about this repo is locked to it though — the integration surface is just two calls in [`tools.js`](tools.js) and [`index.js`](index.js):
+
+```js
+ollama.chat({ model, messages, tools }) // → { message: { content, tool_calls } }
+```
+
+Drop-in alternatives:
+
+- **[llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`** with its OpenAI-compatible `/v1/chat/completions`. Run with `--jinja` and a chat template that knows the FunctionGemma tokens, then point an `openai` client at `http://127.0.0.1:8080/v1`.
+- **[node-llama-cpp](https://node-llama-cpp.withcat.ai/)** for in-process inference (no daemon, single process). Its tool-calling API is grammar-based — you'd hand-wire the FunctionGemma chat template that Ollama hides for us.
+- **[MLX / mlx-lm](https://github.com/ml-explore/mlx-lm)** on Apple Silicon. Python-side; expose via its built-in `mlx_lm.server` (also OpenAI-compatible).
+- **[LM Studio](https://lmstudio.ai/)** if you want a GUI in front of an OpenAI-compatible local server.
+
+The two things you give up by leaving Ollama are (1) the built-in FunctionGemma chat template and (2) the standard OpenAI tool-call serialization. Both are documented; redoing them is a few hours of work, not architectural.
+
+**Routing the big model to the cloud.** Common variant: keep FunctionGemma local for the fast/private routing tier, but let `ask_big_model` hit a hosted API (Anthropic, OpenAI, Gemini, Groq, etc.) instead of a second local model. The handler in [`tools.js`](tools.js) is a single function — swap the `ollama.chat` call for an SDK call (or `fetch` against an OpenAI-compatible `/v1/chat/completions`) and you've got a local-router / cloud-thinker hybrid. Routing decisions and tool execution still stay on-device; only the prompts that genuinely need bigger reasoning leave the machine.
+
 ## References
 
 - [FunctionGemma overview](https://ai.google.dev/gemma/docs/functiongemma)
 - [Formatting & best practices](https://ai.google.dev/gemma/docs/functiongemma/formatting-and-best-practices)
 - [Ollama FunctionGemma model page](https://ollama.com/library/functiongemma)
 - [ollama-js calculator example](https://github.com/ollama/ollama-js/blob/main/examples/tools/calculator.ts) — the tool-call loop pattern this code follows.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
